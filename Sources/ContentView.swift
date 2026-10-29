@@ -176,7 +176,7 @@ struct ContentView: View {
             Text("Unslept")
                 .font(.system(size: 13, weight: .semibold))
             Spacer()
-            Text("v1.4.3")
+            Text("v1.4.4")
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
         }

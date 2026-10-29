@@ -21,7 +21,10 @@ final class AwakeManager: ObservableObject {
 
     /// Auto-off duration in minutes; 0 = never.
     @Published var autoOffMinutes: Int = 0 {
-        didSet { UserDefaults.standard.set(autoOffMinutes, forKey: "autoOffMinutes") }
+        didSet {
+            UserDefaults.standard.set(autoOffMinutes, forKey: "autoOffMinutes")
+            autoOffTimer.configure(minutes: autoOffMinutes, isActive: isActive, at: Date())
+        }
     }
 
     /// Whether the app is registered to launch at login.
@@ -32,6 +35,7 @@ final class AwakeManager: ObservableObject {
     private var caffeinateProc: Process?
     private var daemonConnection: NSXPCConnection?
     private var timerCancellable: AnyCancellable?
+    private var autoOffTimer = AutoOffTimer()
     private var startDate: Date?
     private var activationPending = false
 
@@ -63,7 +67,9 @@ final class AwakeManager: ObservableObject {
                 self.caffeinateProc = process
                 self.daemonConnection = connection
                 self.isActive = true
-                self.startDate = Date()
+                let activatedAt = Date()
+                self.startDate = activatedAt
+                self.autoOffTimer.start(minutes: self.autoOffMinutes, at: activatedAt)
                 self.elapsedSeconds = 0
                 self.timerCancellable = Timer.publish(every: 1, on: .main, in: .common)
                     .autoconnect()
@@ -89,6 +95,7 @@ final class AwakeManager: ObservableObject {
 
         timerCancellable?.cancel()
         timerCancellable = nil
+        autoOffTimer.stop()
         isActive = false
         startDate = nil
         elapsedSeconds = 0
@@ -99,7 +106,7 @@ final class AwakeManager: ObservableObject {
         elapsedSeconds = Int(Date().timeIntervalSince(start))
 
         // auto-off: release the assertion once the limit is reached
-        if autoOffMinutes > 0 && elapsedSeconds >= autoOffMinutes * 60 {
+        if autoOffTimer.isExpired(at: Date()) {
             deactivate()
         }
     }
@@ -128,8 +135,7 @@ final class AwakeManager: ObservableObject {
 
     /// Counts down when auto-off is set, otherwise counts up.
     var timerText: String {
-        if autoOffMinutes > 0 {
-            let remaining = max(0, autoOffMinutes * 60 - elapsedSeconds)
+        if let remaining = autoOffTimer.remainingSeconds(at: Date()) {
             return Self.format(remaining) + " left"
         }
         return Self.format(elapsedSeconds)
