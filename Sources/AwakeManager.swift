@@ -17,6 +17,7 @@ import Combine
 final class AwakeManager: ObservableObject {
     @Published var isActive = false
     @Published var elapsedSeconds = 0
+    @Published var errorMessage: String?
 
     /// Auto-off duration in minutes; 0 = never.
     @Published var autoOffMinutes: Int = 0 {
@@ -29,8 +30,10 @@ final class AwakeManager: ObservableObject {
     // caffeinate -i prevents idle system sleep; -d prevents display sleep.
     // Both run without admin rights and are the Apple-recommended mechanism.
     private var caffeinateProc: Process?
+    private var daemonConnection: NSXPCConnection?
     private var timerCancellable: AnyCancellable?
     private var startDate: Date?
+    private var activationPending = false
 
     init() {
         autoOffMinutes = UserDefaults.standard.integer(forKey: "autoOffMinutes")
@@ -40,35 +43,46 @@ final class AwakeManager: ObservableObject {
     // ── Sleep blocking ──────────────────────────────────────────────────────
 
     func activate() {
-        guard !isActive else { return }
+        guard !isActive, !activationPending else { return }
+        activationPending = true
+        errorMessage = nil
 
-        // Block idle sleep + display sleep (no admin needed)
-        let proc = Process()
-        proc.launchPath = "/usr/bin/caffeinate"
-        proc.arguments = ["-i", "-d"]
-        do {
-            try proc.run()
-            caffeinateProc = proc
-        } catch {
-            NSLog("Unslept: caffeinate failed: \(error)")
-            return
+        SleepDaemonClient.setSleepDisabled(true) { [weak self] connection, error in
+            guard let self else { connection?.invalidate(); return }
+            self.activationPending = false
+            guard let connection else {
+                self.errorMessage = error ?? "Не удалось включить защиту от сна."
+                return
+            }
+
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/caffeinate")
+            process.arguments = ["-i", "-d"]
+            do {
+                try process.run()
+                self.caffeinateProc = process
+                self.daemonConnection = connection
+                self.isActive = true
+                self.startDate = Date()
+                self.elapsedSeconds = 0
+                self.timerCancellable = Timer.publish(every: 1, on: .main, in: .common)
+                    .autoconnect()
+                    .sink { [weak self] _ in self?.tick() }
+            } catch {
+                connection.invalidate()
+                self.errorMessage = "Не удалось запустить caffeinate: \(error.localizedDescription)"
+            }
         }
-
-        isActive = true
-        startDate = Date()
-        elapsedSeconds = 0
-        timerCancellable = Timer.publish(every: 1, on: .main, in: .common)
-            .autoconnect()
-            .sink { [weak self] _ in self?.tick() }
-
-        // pmset disablesleep covers lid-close (clamshell) sleep — caffeinate
-        // alone can't prevent that. Requires admin via osascript prompt.
-        setDisableSleep(true)
     }
 
     func deactivate() {
         guard isActive else { return }
-        setDisableSleep(false)   // re-allow lid-close sleep
+
+        let connection = daemonConnection
+        daemonConnection = nil
+        if let connection {
+            SleepDaemonClient.setSleepDisabled(false, using: connection) { _, _ in }
+        }
 
         caffeinateProc?.terminate()
         caffeinateProc = nil
@@ -78,33 +92,6 @@ final class AwakeManager: ObservableObject {
         isActive = false
         startDate = nil
         elapsedSeconds = 0
-    }
-
-    // ── Closed-lid sleep (pmset disablesleep, needs admin) ──────────────────
-
-    /// Toggles the system-wide sleep lock that also covers lid-close.
-    /// Runs `pmset disablesleep <0|1>` via osascript so macOS shows its native
-    /// admin-password prompt. This is the only supported way to keep a Mac
-    /// awake with the lid shut and no external display attached.
-    private func setDisableSleep(_ on: Bool) {
-        let value = on ? "1" : "0"
-        DispatchQueue.global(qos: .userInitiated).async {
-            let proc = Process()
-            proc.launchPath = "/usr/bin/osascript"
-            proc.arguments = [
-                "-e",
-                "do shell script \"/usr/bin/pmset disablesleep \(value)\" with administrator privileges",
-            ]
-            do {
-                try proc.run()
-                proc.waitUntilExit()
-                if proc.terminationStatus != 0 {
-                    NSLog("Unslept: pmset disablesleep \(value) exited \(proc.terminationStatus)")
-                }
-            } catch {
-                NSLog("Unslept: failed to run pmset: \(error)")
-            }
-        }
     }
 
     private func tick() {

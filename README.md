@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/icon.png" width="120" alt="Unslept">
   <h1>Unslept</h1>
-  <p><b>Keep your computer awake while AI writes code — even with the lid closed.</b></p>
+  <p><b>Keep your Mac awake while AI writes code — even with the lid closed.</b></p>
 
   <p>
     <a href="https://github.com/unkidotaplug/Unslept/releases/latest/download/Unslept.dmg"><b>⬇️ Download Unslept.dmg</b></a> ·
@@ -23,13 +23,11 @@
 
 ## What is this
 
-In 2026, long-running AI tasks are the norm: hours-long refactors, generating whole projects, agents that work nonstop. You can't interrupt them — and you can't sit next to your laptop around the clock either. Close the MacBook lid and macOS puts the system to sleep, so the process stalls.
-
-**Unslept** lives in the menu bar and keeps your Mac awake — **even with the lid closed**. Turn it on, walk away, and let the AI finish.
+Unslept lives in the menu bar and keeps your Mac awake, including with the lid closed. macOS requires one administrator approval to install its small system helper; after that, turning sleep protection on or off does not ask for a password.
 
 ## Features
 
-- 🔒 **Stays awake with the lid closed** — the key difference from `caffeinate` and most alternatives
+- 🔒 **Stays awake with the lid closed** — one-time administrator approval for the system helper
 - 🌙 **Menu bar icon** — the lock toggles between on and off
 - ⏱ **Auto-off** — the Mac sleeps on its own after 1 / 2 / 4 / 8 hours
 - ⚡ **Launch at login**
@@ -52,18 +50,18 @@ In 2026, long-running AI tasks are the norm: hours-long refactors, generating wh
 
 | Action | What it does |
 |---|---|
-| **Turn on** | The Mac won't sleep, including with the lid closed |
+| **Turn on** | Prevents system sleep, including when the lid is closed; the helper is installed with one-time administrator approval |
 | **Turn off** / **Quit** | Restores normal sleep behavior |
 | **Auto-off** | Auto-disables on a timer (1–8 hours) |
 | **Launch at login** | Starts Unslept when you log in |
 
-> 🔑 On enable and disable, the system asks for your **admin password**. This is required: without admin rights the sleep setting can't be changed, and a closed lid would put the Mac to sleep.
+> On first use, macOS asks once to authorize installation of Unslept's sleep helper. After setup, toggling sleep protection does not ask for a password. Turn Unslept off via **Turn off** or **Quit** to restore normal sleep behavior.
 
-> ⚠️ Always turn off via **Turn off** or **Quit**. If you force-quit the process, the Mac won't sleep until reboot. Emergency reset: `sudo pmset disablesleep 0`.
+To remove the privileged helper, run `sudo /bin/bash "/Applications/Unslept.app/Contents/Resources/uninstall-sleep-helper.sh"` in Terminal before deleting the app.
 
 ## How it works
 
-Standard power assertions (`caffeinate -s`, `IOPMAssertion`) only block *idle* sleep. When the lid closes, macOS sleeps **regardless** of them — that's a separate mechanism (clamshell sleep). The only way to keep the system awake with the lid closed and no external display is the system flag `pmset disablesleep 1`, which Unslept sets on enable (with admin rights) and clears on disable.
+Unslept uses `caffeinate -i -d` for idle sleep and a narrowly scoped, administrator-installed helper for `pmset disablesleep`. The helper accepts only on/off requests from the active console user and resets the setting if the app disconnects or the Mac restarts.
 
 ## Cross-platform CLI (Windows / Linux)
 

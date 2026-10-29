@@ -8,6 +8,10 @@ let package = Package(
         .executableTarget(
             name: "Unslept",
             path: "Sources"
+        ),
+        .executableTarget(
+            name: "UnsleptDaemon",
+            path: "Daemon"
         )
     ]
 )

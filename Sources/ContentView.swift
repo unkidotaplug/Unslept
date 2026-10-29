@@ -156,7 +156,17 @@ struct ContentView: View {
         }
         .padding(16)
         .frame(width: 256)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .animation(.easeInOut(duration: 0.25), value: manager.isActive)
+        .alert("Unslept", isPresented: Binding(
+            get: { manager.errorMessage != nil },
+            set: { if !$0 { manager.errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { manager.errorMessage = nil }
+        } message: {
+            Text(manager.errorMessage ?? "")
+        }
     }
 
     // ── Title ─────────────────────────────────────────────────────────────
@@ -166,7 +176,7 @@ struct ContentView: View {
             Text("Unslept")
                 .font(.system(size: 13, weight: .semibold))
             Spacer()
-            Text("v1.2.1")
+            Text("v1.4.2")
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
         }
@@ -235,15 +245,32 @@ struct ContentView: View {
                 Image(systemName: "timer").font(.system(size: 11)).foregroundStyle(.secondary)
                 Text("Auto-off").font(.system(size: 12))
                 Spacer()
-                Picker("", selection: $manager.autoOffMinutes) {
-                    Text("Off").tag(0)
-                    Text("1 hour").tag(60)
-                    Text("2 hours").tag(120)
-                    Text("4 hours").tag(240)
-                    Text("8 hours").tag(480)
+                Menu {
+                    Picker("Auto-off", selection: $manager.autoOffMinutes) {
+                        Text("Off").tag(0)
+                        Text("1 hour").tag(60)
+                        Text("2 hours").tag(120)
+                        Text("4 hours").tag(240)
+                        Text("8 hours").tag(480)
+                    }
+                } label: {
+                    HStack {
+                        Text(autoOffTitle)
+                            .foregroundStyle(.white)
+                        Spacer(minLength: 8)
+                        VStack(spacing: -4) {
+                            Image(systemName: "chevron.up")
+                            Image(systemName: "chevron.down")
+                        }
+                        .font(.system(size: 7, weight: .bold))
+                        .foregroundStyle(.black)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(width: 88, height: 26)
+                    .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
+                .menuStyle(.borderlessButton)
+                .buttonStyle(.plain)
                 .controlSize(.small)
                 .fixedSize()
             }
@@ -265,5 +292,15 @@ struct ContentView: View {
             Spacer()
         }
         .frame(height: 14)
+    }
+
+    private var autoOffTitle: String {
+        switch manager.autoOffMinutes {
+        case 60: "1 hour"
+        case 120: "2 hours"
+        case 240: "4 hours"
+        case 480: "8 hours"
+        default: "Off"
+        }
     }
 }

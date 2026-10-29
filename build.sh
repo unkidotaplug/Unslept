@@ -3,7 +3,7 @@
 set -e
 
 APP_NAME="Unslept"
-VERSION="1.2.1"
+VERSION="1.4.2"
 BUNDLE_ID="com.unslept.app"
 MIN_OS="13.0"
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -13,6 +13,7 @@ echo "→ swift build (release)..."
 swift build -c release 2>&1
 
 BINARY="$DIR/.build/release/$APP_NAME"
+DAEMON_BINARY="$DIR/.build/release/UnsleptDaemon"
 
 echo "→ Packaging .app bundle..."
 APP_DIR="$DIR/build/${APP_NAME}.app"
@@ -23,12 +24,16 @@ rm -rf "$APP_DIR"
 mkdir -p "$MACOS_DIR" "$CONTENTS/Resources"
 
 cp "$BINARY" "$MACOS_DIR/$APP_NAME"
+cp "$DAEMON_BINARY" "$MACOS_DIR/UnsleptDaemon"
 chmod +x "$MACOS_DIR/$APP_NAME"
+chmod +x "$MACOS_DIR/UnsleptDaemon"
 
 # ── Resources: app icon + menu-bar icons ───────────────────────────────────
 cp "$DIR/assets/Unslept.icns"        "$CONTENTS/Resources/"
 cp "$DIR/assets/menubar/bar_on.png"  "$CONTENTS/Resources/"
 cp "$DIR/assets/menubar/bar_off.png" "$CONTENTS/Resources/"
+cp "$DIR/tools/install-sleep-helper.sh" "$CONTENTS/Resources/"
+cp "$DIR/tools/uninstall-sleep-helper.sh" "$CONTENTS/Resources/"
 
 # ── Info.plist ─────────────────────────────────────────────────────────────
 cat > "$CONTENTS/Info.plist" << PLIST
@@ -36,6 +41,8 @@ cat > "$CONTENTS/Info.plist" << PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
     <key>CFBundleExecutable</key>
     <string>${APP_NAME}</string>
     <key>CFBundleIdentifier</key>
@@ -50,6 +57,10 @@ cat > "$CONTENTS/Info.plist" << PLIST
     <string>${VERSION}</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
+    <key>CFBundleSupportedPlatforms</key>
+    <array>
+        <string>MacOSX</string>
+    </array>
     <key>CFBundleIconFile</key>
     <string>Unslept</string>
     <key>LSUIElement</key>
@@ -65,6 +76,9 @@ cat > "$CONTENTS/Info.plist" << PLIST
 </dict>
 </plist>
 PLIST
+
+# Launch Services expects a PkgInfo marker for an application bundle.
+printf 'APPL????' > "$CONTENTS/PkgInfo"
 
 # ── Ad-hoc codesign (allows running locally without Gatekeeper block) ──────
 codesign --deep --force --sign - "$APP_DIR" 2>/dev/null \
