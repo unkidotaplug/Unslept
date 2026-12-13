@@ -29,4 +29,27 @@ timer.stop()
 precondition(timer.deadline == nil)
 precondition(!timer.isExpired(at: start.addingTimeInterval(2 * 60 * 60)))
 
-print("Passed: all 4 Auto-off scenarios")
+// The deadline schedules a real one-shot callback independent of the UI tick.
+let scheduler = AutoOffScheduler()
+let fired = DispatchSemaphore(value: 0)
+scheduler.schedule(
+    deadline: Date().addingTimeInterval(0.05),
+    queue: DispatchQueue.global()
+) {
+    fired.signal()
+}
+precondition(fired.wait(timeout: .now() + 2) == .success)
+
+// Cancellation prevents the pending callback from disabling the app later.
+let canceledScheduler = AutoOffScheduler()
+let canceledCallback = DispatchSemaphore(value: 0)
+canceledScheduler.schedule(
+    deadline: Date().addingTimeInterval(0.1),
+    queue: DispatchQueue.global()
+) {
+    canceledCallback.signal()
+}
+canceledScheduler.cancel()
+precondition(canceledCallback.wait(timeout: .now() + 0.2) == .timedOut)
+
+print("Passed: 4 Auto-off scenarios and 2 scheduler checks")

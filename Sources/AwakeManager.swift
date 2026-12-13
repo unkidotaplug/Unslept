@@ -24,6 +24,7 @@ final class AwakeManager: ObservableObject {
         didSet {
             UserDefaults.standard.set(autoOffMinutes, forKey: "autoOffMinutes")
             autoOffTimer.configure(minutes: autoOffMinutes, isActive: isActive, at: Date())
+            scheduleAutoOff()
         }
     }
 
@@ -36,6 +37,7 @@ final class AwakeManager: ObservableObject {
     private var daemonConnection: NSXPCConnection?
     private var timerCancellable: AnyCancellable?
     private var autoOffTimer = AutoOffTimer()
+    private let autoOffScheduler = AutoOffScheduler()
     private var startDate: Date?
     private var activationPending = false
 
@@ -70,6 +72,7 @@ final class AwakeManager: ObservableObject {
                 let activatedAt = Date()
                 self.startDate = activatedAt
                 self.autoOffTimer.start(minutes: self.autoOffMinutes, at: activatedAt)
+                self.scheduleAutoOff()
                 self.elapsedSeconds = 0
                 self.timerCancellable = Timer.publish(every: 1, on: .main, in: .common)
                     .autoconnect()
@@ -95,6 +98,7 @@ final class AwakeManager: ObservableObject {
 
         timerCancellable?.cancel()
         timerCancellable = nil
+        autoOffScheduler.cancel()
         autoOffTimer.stop()
         isActive = false
         startDate = nil
@@ -108,6 +112,13 @@ final class AwakeManager: ObservableObject {
         // auto-off: release the assertion once the limit is reached
         if autoOffTimer.isExpired(at: Date()) {
             deactivate()
+        }
+    }
+
+    private func scheduleAutoOff() {
+        autoOffScheduler.schedule(deadline: autoOffTimer.deadline) { [weak self] in
+            guard let self, self.isActive else { return }
+            self.deactivate()
         }
     }
 

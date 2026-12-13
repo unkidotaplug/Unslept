@@ -1,4 +1,5 @@
 import Foundation
+import Dispatch
 
 struct AutoOffTimer {
     private(set) var deadline: Date?
@@ -25,5 +26,30 @@ struct AutoOffTimer {
     func remainingSeconds(at now: Date) -> Int? {
         guard let deadline else { return nil }
         return max(0, Int(deadline.timeIntervalSince(now)))
+    }
+}
+
+final class AutoOffScheduler {
+    private var workItem: DispatchWorkItem?
+
+    func schedule(
+        deadline: Date?,
+        queue: DispatchQueue = .main,
+        action: @escaping () -> Void
+    ) {
+        cancel()
+        guard let deadline else { return }
+
+        let item = DispatchWorkItem(block: action)
+        workItem = item
+        queue.asyncAfter(
+            deadline: .now() + max(0, deadline.timeIntervalSinceNow),
+            execute: item
+        )
+    }
+
+    func cancel() {
+        workItem?.cancel()
+        workItem = nil
     }
 }
